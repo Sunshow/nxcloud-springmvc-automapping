@@ -32,7 +32,7 @@ nxcloud-springmvc-automapping/
 
 ### 参数解析器 (spi/impl)
 - `JacksonAutoMappingRequestParameterResolver` - JSON Body 解析
-- `QueryParameterAutoMappingRequestParameterResolver` - Query/Form 参数解析
+- `QueryParameterAutoMappingRequestParameterResolver` - Query/Form 参数解析（基于 `TypeDescriptor(field)` 支持标量、真实类型数组及泛型 `List`/`Set`/`Collection` 的重复同名或逗号分隔参数绑定）
 - `PathVariableAutoMappingRequestParameterResolver` - 路径变量解析
 
 ## 关键实现细节

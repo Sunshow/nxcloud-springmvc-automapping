@@ -10,9 +10,13 @@ import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Lazy
 import org.springframework.core.MethodParameter
 import org.springframework.core.convert.ConversionService
+import org.springframework.core.convert.TypeDescriptor
 import org.springframework.web.context.request.NativeWebRequest
 import org.springframework.web.context.request.RequestAttributes
 import org.springframework.web.servlet.HandlerMapping
+import java.lang.reflect.Field
+import java.lang.reflect.Modifier
+import java.util.Arrays
 
 class QueryParameterAutoMappingRequestParameterResolver : AutoMappingRequestParameterResolver {
 
@@ -79,20 +83,23 @@ class QueryParameterAutoMappingRequestParameterResolver : AutoMappingRequestPara
 
         resolvedParameterType.declaredFields
             .onEach { field ->
+                if (Modifier.isStatic(field.modifiers) || field.isSynthetic) {
+                    return@onEach
+                }
+
                 val fieldName = field.name
                 if (parameters.containsKey(fieldName)) {
                     val value = parameters[fieldName] ?: return@onEach
                     // 请求参数有值 则填充
                     field.isAccessible = true
 
-                    // 检查是否是数组
-                    // TODO 暂未处理集合类的情况
-                    if (field.type.isArray) {
-                        val array = value.map { conversionService.convert(it, field.type.componentType) }.toTypedArray()
-                        field.set(parameterObj, array)
-                    } else {
-                        field.set(parameterObj, conversionService.convert(value[0], field.type))
+                    val isMultiValueTarget =
+                        field.type.isArray || Collection::class.java.isAssignableFrom(field.type)
+                    if (!isMultiValueTarget && value.isEmpty()) {
+                        return@onEach
                     }
+
+                    field.set(parameterObj, convertFieldValue(field, value, isMultiValueTarget))
                 } else {
                     // 请求参数中未包含同名属性, 尝试是否自定义解析
                     fieldArgumentResolverList
@@ -108,6 +115,34 @@ class QueryParameterAutoMappingRequestParameterResolver : AutoMappingRequestPara
             }
 
         return parameterObj
+    }
+
+    private fun convertFieldValue(
+        field: Field,
+        value: Array<String>,
+        isMultiValueTarget: Boolean,
+    ): Any? {
+        val targetType = TypeDescriptor(field)
+        if (!isMultiValueTarget) {
+            return conversionService.convert(value[0], STRING_TYPE_DESCRIPTOR, targetType)
+        }
+
+        val converted = if (value.size == 1) {
+            conversionService.convert(value[0], STRING_TYPE_DESCRIPTOR, targetType)
+        } else {
+            conversionService.convert(value, STRING_ARRAY_TYPE_DESCRIPTOR, targetType)
+        }
+
+        // 当字段声明为 Array<Any> (Object[]) 且转换器因数组协变直接透传 String[] 时，复制为真实 Object[] 避免 ArrayStoreException
+        if (field.type == Array<Any>::class.java && converted is Array<*> && converted.javaClass != Array<Any>::class.java) {
+            return Arrays.copyOf(converted, converted.size, Array<Any>::class.java)
+        }
+        return converted
+    }
+
+    companion object {
+        private val STRING_TYPE_DESCRIPTOR = TypeDescriptor.valueOf(String::class.java)
+        private val STRING_ARRAY_TYPE_DESCRIPTOR = TypeDescriptor.valueOf(Array<String>::class.java)
     }
 
 }
