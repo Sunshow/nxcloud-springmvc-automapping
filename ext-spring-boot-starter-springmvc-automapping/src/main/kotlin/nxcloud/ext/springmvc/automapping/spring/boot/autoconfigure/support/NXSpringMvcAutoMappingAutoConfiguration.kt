@@ -1,6 +1,5 @@
 package nxcloud.ext.springmvc.automapping.spring.boot.autoconfigure.support
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import nxcloud.ext.springmvc.automapping.spi.impl.JacksonAutoMappingRequestParameterResolver
 import nxcloud.ext.springmvc.automapping.spi.impl.PathVariableAutoMappingRequestParameterResolver
 import nxcloud.ext.springmvc.automapping.spi.impl.QueryParameterAutoMappingRequestParameterResolver
@@ -8,19 +7,23 @@ import nxcloud.ext.springmvc.automapping.spring.AutoMappingHandlerMethodArgument
 import nxcloud.ext.springmvc.automapping.spring.AutoMappingRequestHandlerRegistrar
 import nxcloud.ext.springmvc.automapping.spring.AutoMappingRequestParameterTypeBinding
 import nxcloud.ext.springmvc.automapping.spring.AutoMappingRequestResponseBodyMethodProcessor
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.boot.http.converter.autoconfigure.ServerHttpMessageConvertersCustomizer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
 import org.springframework.http.converter.HttpMessageConverter
+import org.springframework.http.converter.HttpMessageConverters
 import org.springframework.web.method.support.HandlerMethodArgumentResolver
 import org.springframework.web.method.support.HandlerMethodReturnValueHandler
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice
+import tools.jackson.databind.ObjectMapper
 
 @AutoConfiguration
 @ConditionalOnClass(RequestMappingHandlerMapping::class)
@@ -41,10 +44,16 @@ class NXSpringMvcAutoMappingAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(AutoMappingRequestResponseBodyMethodProcessor::class)
     protected fun autoMappingRequestResponseBodyMethodProcessor(
-        converters: List<HttpMessageConverter<*>>,
-        responseBodyAdvices: List<ResponseBodyAdvice<out Any>>?,
+        serverCustomizers: ObjectProvider<ServerHttpMessageConvertersCustomizer>,
+        customConverters: ObjectProvider<HttpMessageConverter<*>>,
+        responseBodyAdvices: ObjectProvider<ResponseBodyAdvice<out Any>>,
     ): AutoMappingRequestResponseBodyMethodProcessor {
-        return AutoMappingRequestResponseBodyMethodProcessor(converters, responseBodyAdvices)
+        val builder = HttpMessageConverters.forServer().registerDefaults()
+        customConverters.orderedStream().forEach { builder.addCustomConverter(it) }
+        serverCustomizers.orderedStream().forEach { it.customize(builder) }
+        val converters = builder.build().toList()
+        val advices = responseBodyAdvices.orderedStream().toList().takeIf { it.isNotEmpty() }
+        return AutoMappingRequestResponseBodyMethodProcessor(converters, advices)
     }
 
     @Bean

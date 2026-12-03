@@ -1,6 +1,5 @@
 package nxcloud.ext.springmvc.automapping.spi.impl
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.servlet.http.HttpServletRequest
 import nxcloud.ext.springmvc.automapping.spi.AutoMappingRequestParameterResolver
@@ -13,6 +12,8 @@ import org.springframework.util.StreamUtils
 import org.springframework.web.context.request.NativeWebRequest
 import org.springframework.web.context.request.RequestAttributes
 import org.springframework.web.servlet.HandlerMapping
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.ObjectMapper
 import java.io.IOException
 
 class JacksonAutoMappingRequestParameterResolver(
@@ -45,7 +46,7 @@ class JacksonAutoMappingRequestParameterResolver(
             } else {
                 try {
                     objectMapper.readValue(body, resolvedParameterType)
-                } catch (e: IOException) {
+                } catch (e: JacksonException) {
                     logger.error(e) { "解析请求体失败" }
                     throw e
                 }
